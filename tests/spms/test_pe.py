@@ -422,3 +422,45 @@ def test_listoffset_chain_non_numpy_content():
 
     with pytest.raises(TypeError, match="NumpyArray"):
         _listoffset_chain(ak.to_layout(arr))
+
+
+def test_number_of_detected_photoelectrons_expectation_masks(mock_optmap_for_convolve, monkeypatch):
+    loc = ak.Array([[0.1, 0.2], [0.3]])
+    num_scint_ph = ak.Array([[10, 20], [30]])
+    # all steps, the first step of each row, no step
+    masks = [
+        ak.Array([[True, True], [True]]),
+        ak.Array([[True, False], [True]]),
+        ak.Array([[False, False], [False]]),
+    ]
+    # the map has a detection probability of 0.1 everywhere
+    expected = [[3.0, 3.0], [1.0, 3.0], [0.0, 0.0]]
+
+    for kernel in ("numba", "python"):
+        if kernel == "python":
+            monkeypatch.setattr(
+                convolve,
+                "_iterate_stepwise_depositions_numdet",
+                convolve._iterate_stepwise_depositions_numdet.py_func,
+            )
+        _out, exp_pes, exp_masks = number_of_detected_photoelectrons(
+            loc, loc, loc, num_scint_ph, mock_optmap_for_convolve, "all",
+            return_pes_expectation_value=True, pes_expectation_masks=masks,
+        )  # fmt: skip
+        assert exp_pes == pytest.approx([3.0, 3.0])
+        assert exp_masks.shape == (3, 2)
+        assert exp_masks == pytest.approx(np.array(expected))
+
+        # the cap on the p.e. does not change the expectation
+        _out, _is_max, _exp_pes, exp_masks = number_of_detected_photoelectrons(
+            loc, loc, loc, num_scint_ph, mock_optmap_for_convolve, "all",
+            max_pes_per_hit=1, return_pes_expectation_value=True,
+            pes_expectation_masks=masks,
+        )  # fmt: skip
+        assert exp_masks == pytest.approx(np.array(expected))
+
+    with pytest.raises(ValueError):
+        number_of_detected_photoelectrons(
+            loc, loc, loc, num_scint_ph, mock_optmap_for_convolve, "all",
+            pes_expectation_masks=masks,
+        )  # fmt: skip
