@@ -161,6 +161,7 @@ def number_of_detected_photoelectrons(
     max_pes_per_hit: int = -1,
     return_pes_expectation_value: bool = False,
     return_stats: bool = False,
+    pes_expectation_masks: list[ak.Array] | None = None,
 ) -> (
     ak.Array
     | tuple[ak.Array, NDArray]
@@ -198,7 +199,10 @@ def number_of_detected_photoelectrons(
     tells whether the maximum number of p.e.s was reached for the hit.
 
     With ``return_pes_expectation_value``, additionally return the p.e. expectation per row
-    at unit channel efficiency, before truncation.
+    at unit channel efficiency, before truncation. With ``pes_expectation_masks``, a list of
+    boolean arrays with the shape of `num_scint_ph`, also return the part of this expectation
+    from the steps flagged in each mask, as an array of shape (number of masks, number of rows),
+    right after the expectation.
 
     With ``return_stats``, additionally return an object containing statistics how many energy
     depositions were outside of the map bounds.
@@ -223,6 +227,7 @@ def number_of_detected_photoelectrons(
         max_pes_per_hit,
         return_pes_expectation_value=return_pes_expectation_value,
         return_stats=return_stats,
+        pes_expectation_masks=pes_expectation_masks,
     )
 
 
