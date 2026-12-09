@@ -187,6 +187,7 @@ def iterate_stepwise_depositions_numdet(
     rng: np.random.Generator | None = None,
     return_pes_expectation_value: bool = False,
     return_stats: bool = False,
+    pes_expectation_masks: list[ak.Array] | None = None,
 ) -> (
     ak.Array
     | tuple[ak.Array, NDArray]
@@ -199,18 +200,28 @@ def iterate_stepwise_depositions_numdet(
 
     rng = np.random.default_rng() if rng is None else rng
     counts = ak.num(edep_hits.num_scint_ph)
-    output_array, exp_pes_array, max_ph_reached, res, res2 = _iterate_stepwise_depositions_numdet(
-        edep_hits,
-        edep_for_stats,
-        rng,
-        np.where(optmap.dets == det)[0][0],
-        map_scaling,
-        map_scaling_sigma,
-        optmap.edges,
-        optmap.weights,
-        ak.sum(counts),
-        max_pes_per_hit,
-        return_pes_expectation_value,
+    if pes_expectation_masks is not None and not return_pes_expectation_value:
+        msg = "pes_expectation_masks needs return_pes_expectation_value"
+        raise ValueError(msg)
+    # one row of flat step flags per mask
+    masks = np.zeros((len(pes_expectation_masks or []), ak.sum(counts)), dtype=np.bool_)
+    for i, m in enumerate(pes_expectation_masks or []):
+        masks[i] = ak.to_numpy(ak.flatten(m))
+    output_array, exp_pes_array, exp_pes_masks, max_ph_reached, res, res2 = (
+        _iterate_stepwise_depositions_numdet(
+            edep_hits,
+            edep_for_stats,
+            rng,
+            np.where(optmap.dets == det)[0][0],
+            map_scaling,
+            map_scaling_sigma,
+            optmap.edges,
+            optmap.weights,
+            ak.sum(counts),
+            masks,
+            max_pes_per_hit,
+            return_pes_expectation_value,
+        )
     )
 
     stats = NumdetStats(**res, **res2)
@@ -224,6 +235,8 @@ def iterate_stepwise_depositions_numdet(
         return_val = (
             (out, max_ph_reached, exp_pes_array) if max_pes_per_hit > 0 else (out, exp_pes_array)
         )
+        if pes_expectation_masks is not None:
+            return_val = (*return_val, exp_pes_masks)
     elif max_pes_per_hit > 0:
         return_val = (out, max_ph_reached)
     else:
@@ -319,6 +332,7 @@ def _iterate_stepwise_depositions_numdet(
     optmap_edges,
     optmap_weights,
     output_length: int,
+    expectation_masks: NDArray[np.bool_],
     max_pes_per_hit: int = -1,
     return_pes_expectation_value: bool = False,
 ):
@@ -329,6 +343,11 @@ def _iterate_stepwise_depositions_numdet(
     # p.e. expectation per row, at unit efficiency and before truncation
     expected_pes = np.empty(
         shape=len(edep_hits) if return_pes_expectation_value else 0, dtype=np.float64
+    )
+    # the same, from the steps flagged in each mask
+    n_masks = expectation_masks.shape[0]
+    expected_pes_masks = np.zeros(
+        shape=(n_masks, len(edep_hits) if return_pes_expectation_value else 0), dtype=np.float64
     )
     has_max_ph_hit = np.full(shape=len(edep_hits), fill_value=False, dtype=np.bool)
 
@@ -394,6 +413,10 @@ def _iterate_stepwise_depositions_numdet(
 
             if return_pes_expectation_value:
                 expected_pes_row += 0.0 if mapw <= 0.0 else vuv_step * mapw
+                # output_index is the flat index of this step
+                for mi in range(n_masks):
+                    if mapw > 0.0 and expectation_masks[mi, output_index]:
+                        expected_pes_masks[mi, rowid] += vuv_step * mapw
                 if capped:
                     has_max_ph_hit[rowid] = True
                     output[output_index] = 0
@@ -416,6 +439,7 @@ def _iterate_stepwise_depositions_numdet(
     return (
         output,
         expected_pes,
+        expected_pes_masks,
         has_max_ph_hit,
         {
             "steps_oob": steps_oob,
