@@ -446,7 +446,7 @@ def test_number_of_detected_photoelectrons_expectation_masks(mock_optmap_for_con
         _out, exp_pes, exp_masks = number_of_detected_photoelectrons(
             loc, loc, loc, num_scint_ph, mock_optmap_for_convolve, "all",
             return_pes_expectation_value=True, pes_expectation_masks=masks,
-        )  # fmt: skip
+        )
         assert exp_pes == pytest.approx([3.0, 3.0])
         assert exp_masks.shape == (3, 2)
         assert exp_masks == pytest.approx(np.array(expected))
@@ -456,11 +456,11 @@ def test_number_of_detected_photoelectrons_expectation_masks(mock_optmap_for_con
             loc, loc, loc, num_scint_ph, mock_optmap_for_convolve, "all",
             max_pes_per_hit=1, return_pes_expectation_value=True,
             pes_expectation_masks=masks,
-        )  # fmt: skip
+        )
         assert exp_masks == pytest.approx(np.array(expected))
 
     with pytest.raises(ValueError):
         number_of_detected_photoelectrons(
             loc, loc, loc, num_scint_ph, mock_optmap_for_convolve, "all",
             pes_expectation_masks=masks,
-        )  # fmt: skip
+        )
